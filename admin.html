@@ -12,9 +12,11 @@ input,select,textarea{width:100%}button{background:var(--ac);color:#000;font-wei
 button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row>input,.row>select{flex:1;min-width:90px;width:auto}
 #msg{position:sticky;top:0;z-index:5;padding:8px;border-radius:8px;background:#000;font-weight:700;display:none;margin-bottom:8px}
-.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;padding:9px 4px;font-size:13px}
 .li{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px;background:var(--bg);border-radius:6px;margin:3px 0}
 .m{color:var(--mu);font-size:12px}code{color:var(--ac);font-weight:700;user-select:text}
+#pinfo{white-space:pre-line;line-height:1.6}
+.warn{color:var(--er)}
 </style></head><body>
 <h1>🔧 Painel ADM · Pixel Fire</h1>
 <div id="msg"></div>
@@ -28,7 +30,7 @@ button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 <button id="lg">Entrar com Google</button> <span class="m" id="who"></span></div>
 
 <div id="app" style="display:none">
-<div class="tabs"><button data-t="p">Jogador</button><button class="g" data-t="c">Códigos</button><button class="g" data-t="j">Jogo</button></div>
+<div class="tabs"><button data-t="p">Jogador</button><button class="g" data-t="c">Códigos</button><button class="g" data-t="j">Jogo</button><button class="g" data-t="h">Histórico</button></div>
 
 <div id="t-p">
 <div class="c"><h2>BUSCAR JOGADOR (ID)</h2>
@@ -38,6 +40,10 @@ button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 <div class="c"><h2>BANIR / DESBANIR</h2>
 <div class="row"><select id="bdur"><option value="0">Permanente</option><option value="3600000">1 hora</option><option value="86400000">1 dia</option><option value="604800000">7 dias</option><option value="2592000000">30 dias</option></select>
 <button class="r" id="ban">Banir</button><button class="g" id="unban">Desbanir</button></div></div>
+
+<div class="c"><h2>LISTA DE BANIDOS <span class="m" id="bcnt"></span></h2>
+<button class="g" id="bload">Atualizar lista</button>
+<div id="bl"></div></div>
 
 <div class="c"><h2>SELO DE VERIFICADO</h2>
 <div class="row"><select id="vt"><option value="1">Verificado</option><option value="2">Grande</option><option value="3">ADM</option><option value="4">Dono</option></select>
@@ -51,7 +57,9 @@ button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 <div id="t-c" style="display:none">
 <div class="c"><h2>GERAR CÓDIGOS</h2>
 <div class="row"><input id="ci" inputmode="numeric" placeholder="ID do item"><input id="cn" inputmode="numeric" value="1" placeholder="Qtd (1-50)"></div>
-<div class="row"><input id="cp" placeholder="Prefixo (opcional)"><input id="cm" inputmode="numeric" placeholder="Limite de contas (opcional)"></div>
+<div class="row"><input id="cp" placeholder="Prefixo (opcional)"><input id="cm" inputmode="numeric" placeholder="Limite de usos (só p/ TODOS)"></div>
+<div class="m" style="margin-top:4px">Válido até (opcional):</div>
+<input id="cx" type="date">
 <label class="m"><input type="checkbox" id="call" style="width:auto"> Código PARA TODOS (cada conta resgata 1x)</label><br>
 <button id="cgo">Gerar</button><button class="g" id="cld">Atualizar lista</button></div>
 <div class="c"><h2>LISTA <span class="m" id="ccnt"></span></h2>
@@ -62,10 +70,17 @@ button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 <div id="t-j" style="display:none">
 <div class="c"><h2>MANUTENÇÃO</h2>
 <input id="mlink" placeholder="Link de aviso (opcional)">
+<textarea id="mmsg" rows="3" maxlength="200" placeholder="Mensagem que o jogador vai ver (opcional)"></textarea>
 <button id="mon">Ligar</button><button class="g" id="moff">Desligar</button></div>
 <div class="c"><h2>RESET DE DIAMANTES (todos)</h2>
 <div class="m">Zera os diamantes de todos os jogadores, 1 vez por aparelho.</div>
 <button class="r" id="dr">Zerar diamantes de todos</button></div>
+</div>
+
+<div id="t-h" style="display:none">
+<div class="c"><h2>HISTÓRICO DE AÇÕES <span class="m">(últimas 100)</span></h2>
+<button class="g" id="hload">Atualizar</button>
+<div id="hl"></div></div>
 </div>
 </div>
 
@@ -74,12 +89,19 @@ button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 const $=i=>document.getElementById(i);let db,au,S,codes={};
+/* Caminhos dos dados do jogador dentro de social/users/ID/ — ajuste se no jogo forem outros */
+const P={lv:'lv',pt:'p',dia:'d'};
 const TS=()=>firebase.database.ServerValue.TIMESTAMP;
 const say=(t,ok)=>{const m=$('msg');m.textContent=t;m.style.color=ok===false?'var(--er)':'var(--ok)';m.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>m.style.display='none',5000)};
 const err=e=>say(/permission/i.test(e&&e.message||'')?'SEM PERMISSÃO: confira se as regras foram publicadas e se você entrou com o e-mail ADM':'ERRO: '+(e&&e.message||e),false);
 const pid=()=>{const v=$('pid').value.trim();if(!/^\d{6,10}$/.test(v)){say('ID inválido (6 a 10 números)',false);return null}return v};
 const run=async(f)=>{try{await f()}catch(e){err(e)}};
 const AL='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return[...a].map(x=>AL[x&31]).join('')};
+const fd=t=>new Date(t).toLocaleString('pt-BR');
+/* confirmação forte: precisa digitar a palavra */
+const sure=(msg,word)=>{const r=prompt(msg+'\n\nDigite '+word+' para confirmar:');return !!r&&r.trim().toUpperCase()===word};
+/* histórico: registra cada ação (não trava a ação se falhar) */
+const log=(id,k,d)=>db.child('adminlog').push({t:TS(),a:(au.currentUser&&au.currentUser.email)||'?',id:id||null,k,d:d||null}).catch(()=>{});
 
 function parseCfg(t){const m=t.match(/(\{[\s\S]*\})/);if(!m)throw new Error('config inválida');const o=Function('return ('+m[1]+')')();if(!o.databaseURL||!o.apiKey)throw new Error('faltou apiKey ou databaseURL');return o}
 function start(cfg){
@@ -88,34 +110,66 @@ function start(cfg){
   $('s-cfg').style.display='none';$('s-login').style.display='block';
   au.onAuthStateChanged(u=>{
     if(u&&!u.isAnonymous){$('who').textContent=u.email;$('app').style.display='block';$('lg').textContent='Trocar conta';
-      db.child('config/maint').on('value',s=>{const v=s.val()||{};$('mlink').value=v.link||'';say('Manutenção: '+(v.on?'LIGADA':'desligada'))},()=>{});
+      db.child('config/maint').on('value',s=>{const v=s.val()||{};$('mlink').value=v.link||'';$('mmsg').value=v.msg||'';say('Manutenção: '+(v.on?'LIGADA':'desligada'))},()=>{});
     }else $('app').style.display='none'});
 }
 $('cfg-go').onclick=()=>{try{const c=parseCfg($('cfg').value);localStorage.setItem('adm_cfg',JSON.stringify(c));start(c)}catch(e){say(e.message,false)}};
 $('lg').onclick=()=>run(async()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await au.signInWithPopup(p)});
 start({apiKey:"AIzaSyDLh3zW7UXmxMT4SZibRVw6rgtkHcbsb1k",authDomain:"pixel-fire-38a6c.firebaseapp.com",databaseURL:"https://pixel-fire-38a6c-default-rtdb.firebaseio.com",projectId:"pixel-fire-38a6c",storageBucket:"pixel-fire-38a6c.firebasestorage.app",messagingSenderId:"188166530395",appId:"1:188166530395:web:e419f4acc353225123667e"});
 
+const TABS=['p','c','j','h'];
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tabs button').forEach(x=>x.className='g');b.className='';
-  ['p','c','j'].forEach(t=>$('t-'+t).style.display=t===b.dataset.t?'block':'none');
-  if(b.dataset.t==='c'&&!Object.keys(codes).length)loadCodes()});
+  TABS.forEach(t=>$('t-'+t).style.display=t===b.dataset.t?'block':'none');
+  if(b.dataset.t==='c'&&!Object.keys(codes).length)loadCodes();
+  if(b.dataset.t==='h')loadHist();
+  if(b.dataset.t==='p'&&!$('bl').children.length)loadBans()});
 
 /* ---- Jogador ---- */
+const banTxt=bv=>bv==null?'não':bv>0?'PERMANENTE':(-bv<Date.now()?'expirado em ':'até ')+fd(-bv);
 $('pfind').onclick=()=>run(async()=>{const id=pid();if(!id)return;
-  const [n,s,b,v]=await Promise.all(['users/'+id+'/n','top/'+id+'/s','banned/'+id,'verified/'+id].map(p=>db.child(p).once('value')));
-  const bv=b.val(),bt=bv==null?'não':bv>0?'PERMANENTE':'até '+new Date(-bv).toLocaleString('pt-BR');
-  $('pinfo').textContent=n.exists()?`Nome: ${n.val()} · Pontos: ${s.val()??'—'} · Banido: ${bt} · Selo: ${v.val()??'nenhum'}`:'Jogador não encontrado (mas ainda dá pra banir/dar presente pelo ID)'});
-$('ban').onclick=()=>run(async()=>{const id=pid();if(!id||!confirm('Banir '+id+'?'))return;
-  const ms=+$('bdur').value,u={};u['banned/'+id]=ms>0?-(Date.now()+ms):Date.now();u['top/'+id]=null;u['online/'+id]=null;
-  await db.update(u);say('BANIDO ✔')});
-$('unban').onclick=()=>run(async()=>{const id=pid();if(!id)return;await db.child('banned/'+id).remove();say('DESBANIDO ✔')});
-$('vset').onclick=()=>run(async()=>{const id=pid();if(!id)return;await db.child('verified/'+id).set(+$('vt').value);say('SELO DADO ✔')});
-$('vdel').onclick=()=>run(async()=>{const id=pid();if(!id)return;await db.child('verified/'+id).remove();say('SELO REMOVIDO ✔')});
-$('gsend').onclick=()=>run(async()=>{const id=pid();if(!id)return;const k=$('gk').value,v=Math.floor(+$('gv').value),g={t:TS(),k};
-  if(k==='all'){g.a=1;if(!confirm('Dar TODOS os itens para '+id+'?'))return}
-  else if(k==='s'){if(!(v>0&&v<100000))return say('ID do item inválido',false);g.a=0;g.i=v}
-  else{if(!(v>=1&&v<=1e9))return say('Quantidade inválida',false);g.a=v}
-  await db.child('gifts/'+id).push(g);say('PRESENTE ENVIADO ✔')});
+  const g=p=>db.child(p).once('value');
+  const [n,s,b,v,lv,pt,dia]=await Promise.all([g('users/'+id+'/n'),g('top/'+id+'/s'),g('banned/'+id),g('verified/'+id),
+    g('users/'+id+'/'+P.lv).catch(()=>null),g('users/'+id+'/'+P.pt).catch(()=>null),g('users/'+id+'/'+P.dia).catch(()=>null)]);
+  const x=s=>s&&s.exists()?s.val():'—';
+  $('pinfo').textContent=n.exists()?
+    `Nome: ${n.val()}\nNível: ${x(lv)}\nPatente: ${x(pt)}\nDiamantes: ${x(dia)}\nPontos: ${s.val()??'—'}\nBanido: ${banTxt(b.val())}\nSelo: ${v.val()??'nenhum'}`
+    :'Jogador não encontrado (mas ainda dá pra banir/dar presente pelo ID)\nBanido: '+banTxt(b.val())});
+$('ban').onclick=()=>run(async()=>{const id=pid();if(!id)return;
+  const ms=+$('bdur').value;
+  if(ms===0){if(!sure('Banir PERMANENTEMENTE o ID '+id+'?','BANIR'))return}
+  else if(!confirm('Banir '+id+' por '+$('bdur').selectedOptions[0].text+'?'))return;
+  const u={};u['banned/'+id]=ms>0?-(Date.now()+ms):Date.now();u['top/'+id]=null;u['online/'+id]=null;
+  await db.update(u);log(id,'banir',$('bdur').selectedOptions[0].text);say('BANIDO ✔');loadBans()});
+$('unban').onclick=()=>run(async()=>{const id=pid();if(!id)return;await db.child('banned/'+id).remove();log(id,'desbanir');say('DESBANIDO ✔');loadBans()});
+$('vset').onclick=()=>run(async()=>{const id=pid();if(!id)return;await db.child('verified/'+id).set(+$('vt').value);log(id,'dar selo',$('vt').selectedOptions[0].text);say('SELO DADO ✔')});
+$('vdel').onclick=()=>run(async()=>{const id=pid();if(!id)return;await db.child('verified/'+id).remove();log(id,'remover selo');say('SELO REMOVIDO ✔')});
+$('gsend').onclick=()=>run(async()=>{const id=pid();if(!id)return;const k=$('gk').value,v=Math.floor(+$('gv').value),g={t:TS(),k};let det;
+  if(k==='all'){if(!sure('Dar TODOS os itens para o ID '+id+'?','TODOS'))return;g.a=1;det='todos os itens'}
+  else if(k==='s'){if(!(v>0&&v<100000))return say('ID do item inválido',false);g.a=0;g.i=v;det='item '+v}
+  else{if(!(v>=1&&v<=1e9))return say('Quantidade inválida',false);g.a=v;det=v+' '+(k==='d'?'diamantes':'ouro')}
+  await db.child('gifts/'+id).push(g);log(id,'presente',det);say('PRESENTE ENVIADO ✔')});
+
+/* ---- Lista de banidos ---- */
+async function loadBans(){await run(async()=>{
+  const v=(await db.child('banned').once('value')).val()||{};
+  const rows=Object.entries(v).map(([id,x])=>({id,x}))
+    .sort((a,b)=>(a.x>0?-1:0)-(b.x>0?-1:0)||(-a.x)-(-b.x));
+  const box=$('bl');box.textContent='';
+  const ativos=rows.filter(r=>r.x>0||-r.x>=Date.now()).length;
+  $('bcnt').textContent=`(${ativos} ativos · ${rows.length} registros)`;
+  rows.slice(0,200).forEach(({id,x})=>{
+    const d=document.createElement('div');d.className='li';
+    const a=document.createElement('code');a.textContent=id;
+    const t=document.createElement('span');t.className='m';
+    const exp=x<0&&-x<Date.now();
+    t.textContent=x>0?'PERMANENTE · desde '+fd(x):(exp?'expirado em ':'até ')+fd(-x);
+    if(exp)t.style.opacity='.6';
+    const b=document.createElement('button');b.className='g';b.textContent='Desbanir';
+    b.onclick=()=>run(async()=>{if(!confirm('Desbanir '+id+'?'))return;await db.child('banned/'+id).remove();log(id,'desbanir','pela lista');loadBans();say('DESBANIDO ✔')});
+    d.append(a,t,b);box.appendChild(d)});
+  if(!rows.length)box.textContent='Ninguém banido.'})}
+$('bload').onclick=loadBans;
 
 /* ---- Códigos ---- */
 async function loadCodes(){await run(async()=>{codes=(await db.child('codes').once('value')).val()||{};paintCodes()})}
@@ -125,9 +179,12 @@ function paintCodes(){const f=$('cf').value,ks=Object.keys(codes).filter(c=>code
   const box=$('cl');box.textContent='';
   vis.slice(0,200).forEach(c=>{const d=codes[c],r=document.createElement('div');r.className='li';
     const a=document.createElement('code');a.textContent=c;
-    const t=document.createElement('span');t.className='m';t.textContent='item '+d.r+(d.m===1?' · TODOS · '+Object.keys(d.ul||{}).length+' resgates'+(d.max?'/'+d.max:''):d.u?' · usado por '+d.u.id:' · livre');
+    const t=document.createElement('span');t.className='m';
+    let s='item '+d.r+(d.m===1?' · TODOS · '+Object.keys(d.ul||{}).length+' resgates'+(d.max?'/'+d.max:''):d.u?' · usado por '+d.u.id:' · livre');
+    if(d.x)s+=d.x<Date.now()?' · EXPIRADO':' · até '+new Date(d.x).toLocaleDateString('pt-BR');
+    t.textContent=s;if(d.x&&d.x<Date.now())t.className='m warn';
     const x=document.createElement('button');x.className='r';x.textContent='🗑';
-    x.onclick=()=>run(async()=>{if(!confirm('Apagar '+c+'?'))return;await db.child('codes/'+c).remove();delete codes[c];paintCodes()});
+    x.onclick=()=>run(async()=>{if(!confirm('Apagar '+c+'?'))return;await db.child('codes/'+c).remove();delete codes[c];log(null,'apagar código','item '+d.r);paintCodes()});
     r.append(a,t,x);box.appendChild(r)});
   if(!vis.length)box.textContent='Nenhum código aqui.'}
 $('cf').onchange=paintCodes;$('cld').onclick=loadCodes;
@@ -136,17 +193,35 @@ $('cgo').onclick=()=>run(async()=>{const r=Math.floor(+$('ci').value);let n=Math
   if(!(r>=0&&$('ci').value!==''))return say('Informe o ID do item',false);
   const all=$('call').checked,max=Math.floor(+$('cm').value);if(all)n=1;
   if(!(n>=1&&n<=50))return say('Quantidade: 1 a 50',false);
+  let exp=0;if($('cx').value){exp=new Date($('cx').value+'T23:59:59').getTime();if(!(exp>Date.now()))return say('A validade precisa ser uma data futura',false)}
   const pre=$('cp').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12),batch='L'+Date.now().toString(36),o={},made=[];
   await loadCodes();
   while(made.length<n){const c=pre+rnd(12);if(!codes[c]&&!made.includes(c))made.push(c)}
   made.forEach(c=>{o['codes/'+c+'/r']=r;o['codes/'+c+'/c']=TS();o['codes/'+c+'/a']=au.currentUser.uid;o['codes/'+c+'/g']=batch;
+    if(exp)o['codes/'+c+'/x']=exp;
     if(all){o['codes/'+c+'/m']=1;if(max>0)o['codes/'+c+'/max']=max}});
   await db.update(o);await loadCodes();$('cf').value='todos';paintCodes();
+  log(null,'gerar códigos',n+'x item '+r+(all?' (TODOS'+(max>0?', máx '+max:'')+')':'')+(exp?' até '+new Date(exp).toLocaleDateString('pt-BR'):''));
   navigator.clipboard&&navigator.clipboard.writeText(made.join('\n')).catch(()=>{});say(n+' código(s) gerado(s) ✔ (copiados)')});
 
 /* ---- Jogo ---- */
-const maint=on=>run(async()=>{const l=$('mlink').value.trim().slice(0,300),u={};u['config/maint/on']=on?1:0;u['config/maint/t']=TS();u['config/maint/link']=l||null;await db.update(u);say(on?'MANUTENÇÃO LIGADA ✔':'MANUTENÇÃO DESLIGADA ✔')});
+const maint=on=>run(async()=>{const l=$('mlink').value.trim().slice(0,300),m=$('mmsg').value.trim().slice(0,200),u={};
+  u['config/maint/on']=on?1:0;u['config/maint/t']=TS();u['config/maint/link']=l||null;u['config/maint/msg']=m||null;
+  await db.update(u);log(null,on?'manutenção ligada':'manutenção desligada',m||null);say(on?'MANUTENÇÃO LIGADA ✔':'MANUTENÇÃO DESLIGADA ✔')});
 $('mon').onclick=()=>maint(1);$('moff').onclick=()=>maint(0);
-$('dr').onclick=()=>run(async()=>{if(!confirm('Zerar os diamantes de TODOS os jogadores?')||!confirm('Tem certeza? Não dá para desfazer.'))return;
-  await db.child('config/diaReset/t').set(TS());say('DIAMANTES ZERADOS ✔')});
+$('dr').onclick=()=>run(async()=>{if(!sure('Zerar os diamantes de TODOS os jogadores? Não dá para desfazer.','ZERAR'))return;
+  await db.child('config/diaReset/t').set(TS());log(null,'reset de diamantes','todos os jogadores');say('DIAMANTES ZERADOS ✔')});
+
+/* ---- Histórico ---- */
+async function loadHist(){await run(async()=>{
+  const v=(await db.child('adminlog').orderByKey().limitToLast(100).once('value')).val()||{};
+  const rows=Object.values(v).sort((a,b)=>(b.t||0)-(a.t||0));
+  const box=$('hl');box.textContent='';
+  rows.forEach(h=>{const d=document.createElement('div');d.className='li';
+    const k=document.createElement('code');k.textContent=h.k;
+    const t=document.createElement('span');t.className='m';
+    t.textContent=[h.t?fd(h.t):'',h.id?'ID '+h.id:'',h.d||'',h.a||''].filter(Boolean).join(' · ');
+    d.append(k,t);box.appendChild(d)});
+  if(!rows.length)box.textContent='Nada registrado ainda.'})}
+$('hload').onclick=loadHist;
 </script></body></html>
