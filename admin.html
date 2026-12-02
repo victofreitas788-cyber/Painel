@@ -90,7 +90,7 @@ button.g{background:#2b2340;color:#fff}button.r{background:var(--er)}
 <script>
 const $=i=>document.getElementById(i);let db,au,S,codes={};
 /* Caminhos dos dados do jogador dentro de social/users/ID/ — ajuste se no jogo forem outros */
-const P={lv:'lv',pt:'p',dia:'d'};
+const P={lv:'lv',rk:'rk',rp:'rp'};
 const TS=()=>firebase.database.ServerValue.TIMESTAMP;
 const say=(t,ok)=>{const m=$('msg');m.textContent=t;m.style.color=ok===false?'var(--er)':'var(--ok)';m.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>m.style.display='none',5000)};
 const err=e=>say(/permission/i.test(e&&e.message||'')?'SEM PERMISSÃO: confira se as regras foram publicadas e se você entrou com o e-mail ADM':'ERRO: '+(e&&e.message||e),false);
@@ -129,11 +129,11 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
 const banTxt=bv=>bv==null?'não':bv>0?'PERMANENTE':(-bv<Date.now()?'expirado em ':'até ')+fd(-bv);
 $('pfind').onclick=()=>run(async()=>{const id=pid();if(!id)return;
   const g=p=>db.child(p).once('value');
-  const [n,s,b,v,lv,pt,dia]=await Promise.all([g('users/'+id+'/n'),g('top/'+id+'/s'),g('banned/'+id),g('verified/'+id),
-    g('users/'+id+'/'+P.lv).catch(()=>null),g('users/'+id+'/'+P.pt).catch(()=>null),g('users/'+id+'/'+P.dia).catch(()=>null)]);
+  const [n,s,b,v,lv,rk,rpt]=await Promise.all([g('users/'+id+'/n'),g('top/'+id+'/s'),g('banned/'+id),g('verified/'+id),
+    g('users/'+id+'/'+P.lv).catch(()=>null),g('users/'+id+'/'+P.rk).catch(()=>null),g('users/'+id+'/'+P.rp).catch(()=>null)]);
   const x=s=>s&&s.exists()?s.val():'—';
   $('pinfo').textContent=n.exists()?
-    `Nome: ${n.val()}\nNível: ${x(lv)}\nPatente: ${x(pt)}\nDiamantes: ${x(dia)}\nPontos: ${s.val()??'—'}\nBanido: ${banTxt(b.val())}\nSelo: ${v.val()??'nenhum'}`
+    `Nome: ${n.val()}\nNível: ${x(lv)}\nPatente nº: ${x(rk)} (${x(rpt)} pts)\nPontos do ranking: ${s.val()??'—'}\nBanido: ${banTxt(b.val())}\nSelo: ${v.val()??'nenhum'}`
     :'Jogador não encontrado (mas ainda dá pra banir/dar presente pelo ID)\nBanido: '+banTxt(b.val())});
 $('ban').onclick=()=>run(async()=>{const id=pid();if(!id)return;
   const ms=+$('bdur').value;
